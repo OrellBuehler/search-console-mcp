@@ -158,6 +158,7 @@ npm test              # vitest run
 npm run lint          # eslint src
 npm run typecheck     # tsc --noEmit
 npm run format        # prettier --write .
+npm run check:api     # check the requests the tools make against the pinned Google discovery document
 ```
 
 Smoke-test the built server against a real property:
@@ -170,7 +171,7 @@ npx @modelcontextprotocol/inspector node dist/index.js
 
 ## CI / Releasing
 
-CI runs `format:check`, `lint`, `typecheck`, `test` and `build` on Node 20 and 22. Publishing happens
+CI runs `format:check`, `lint`, `typecheck`, `check:api`, `test` and `build` on Node 20 and 22. Publishing happens
 on GitHub release via npm trusted publishing (OIDC, no tokens):
 
 ```bash

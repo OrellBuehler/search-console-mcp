@@ -1,0 +1,9 @@
+# One method id (or glob) per line: a method without a tool must be listed here.
+
+[out of scope]
+# the Mobile-Friendly Test API is retired and CLAUDE.md limits the scope to sites, sitemaps, analytics and inspection
+searchconsole.urlTestingTools.*
+
+[not covered yet]
+
+[spec gaps]

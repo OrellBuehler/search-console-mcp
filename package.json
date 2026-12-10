@@ -19,7 +19,8 @@
     "lint": "eslint src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "check:api": "node scripts/check-api.mjs"
   },
   "engines": {
     "node": ">=20"
