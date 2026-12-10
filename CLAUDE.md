@@ -24,6 +24,7 @@ npm run lint          # eslint src
 npm run typecheck     # tsc --noEmit
 npm run format        # prettier --write .
 npm run format:check  # prettier --check . (what CI runs)
+npm run check:api     # tests + contract check against the pinned discovery document
 ```
 
 Run a single test file or pattern:
@@ -33,8 +34,35 @@ npx vitest run src/__tests__/analytics.test.ts
 npx vitest run -t "top_queries"
 ```
 
-CI (`.github/workflows/ci.yml`) runs `format:check`, `lint`, `typecheck`, and `test` + `build` on
+CI (`.github/workflows/ci.yml`) runs `format:check`, `lint`, `typecheck`, `check:api`, and `test` + `build` on
 Node 20 and 22 — all must pass. Run them locally before committing.
+
+## API coverage and drift
+
+- `api/searchconsole-v1.json` pins the Google discovery document the tools are written against (it
+  describes both `searchconsole` v1 and the `webmasters` v3 methods the tools call on
+  `www.googleapis.com`); `api/discovery.version` holds `<api> <version> <revision>`. A discovery
+  document has no release tags and its `revision` moves constantly, so the pin cannot be compared
+  byte for byte with upstream: `scripts/api-contract.mjs` only checks that the version file matches
+  the revision inside the document. `api/` is in `.prettierignore` (raw upstream JSON).
+- `src/__tests__/setup.ts` (vitest `setupFiles`) wraps the `register*Tools` functions with
+  `vi.doMock`: with `SEARCH_CONSOLE_ENDPOINT_LOG` set, it logs every registered tool and every
+  request its handler makes through the mocked `fetch` (`tool<TAB>method<TAB>path<TAB>query`).
+  `src/__tests__/server.test.ts` registers every tool, destructive ones included. Without the env
+  var the setup does nothing. A new `register*Tools` module needs an entry in `setup.ts`.
+- `scripts/api-contract.mjs` matches that log against the pinned document and fails for a request
+  no method matches, a deprecated method, a query parameter the method does not list, a tool no
+  test calls, and a method that has neither a tool nor a line in `api-scope.txt`. CI runs it through
+  `npm run check:api`.
+- `api-scope.txt` accounts for every method without a tool by method id (`*` globs):
+  `[out of scope]`, `[not covered yet]` (the backlog; remove a line when a tool covers it) and
+  `[spec gaps]` (exact problem lines that are the spec's fault). Stale lines fail.
+- `api-drift.yml` runs weekly and on demand: it fetches the live document and diffs the API surface
+  against the pinned one with `scripts/api-drift.mjs` (methods, paths, parameters, request and
+  response schemas, deprecation). It opens or updates the `api-drift` issue only when a method the
+  tools use changed or was removed, or methods were added; a revision-only bump does nothing.
+- To move to the live document: `node scripts/update-discovery.mjs`, then `npm run check:api`, give
+  every new method a tool or a line in `api-scope.txt` and adapt the tools whose methods changed.
 
 ## Architecture
 

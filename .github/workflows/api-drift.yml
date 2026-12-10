@@ -1,0 +1,79 @@
+name: API drift
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-drift
+  cancel-in-progress: true
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: List the methods the tools use
+        env:
+          SEARCH_CONSOLE_ENDPOINT_LOG: ${{ runner.temp }}/requests.log
+        run: |
+          npx vitest run --silent
+          node scripts/api-contract.mjs --log "$RUNNER_TEMP/requests.log" --out "$RUNNER_TEMP/endpoints.json"
+
+      - name: Fetch the live discovery document
+        run: node scripts/update-discovery.mjs "$RUNNER_TEMP/live"
+
+      - name: Compare
+        id: drift
+        run: |
+          node scripts/api-drift.mjs \
+            --pinned api/searchconsole-v1.json --compare "$RUNNER_TEMP/live/searchconsole-v1.json" \
+            --used "$RUNNER_TEMP/endpoints.json" \
+            --out "$RUNNER_TEMP/drift.md" --github-output "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the drift issue
+        if: steps.drift.outputs.surface_changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          PINNED="$(paste -sd';' api/discovery.version)"
+          LIVE="$(paste -sd';' "$RUNNER_TEMP/live/discovery.version")"
+          gh label create api-drift --color D42D24 --description "Search Console API changed upstream" --force > /dev/null
+          {
+            echo "The tools are pinned to the discovery document \`$PINNED\` (name version revision); the live one is \`$LIVE\`. The API surface changed: a method the tools use changed or was removed, or methods were added."
+            echo
+            echo "To move to the live document: \`node scripts/update-discovery.mjs\`, then \`npm run check:api\`: give every new method a tool or a line in \`api-scope.txt\` and adapt the tools whose methods changed."
+            echo
+            cat "$RUNNER_TEMP/drift.md"
+            echo
+            echo "Last checked by $RUN_URL"
+          } > "$RUNNER_TEMP/issue.md"
+          if [ "$(wc -c < "$RUNNER_TEMP/issue.md")" -gt 60000 ]; then
+            head -c 60000 "$RUNNER_TEMP/issue.md" > "$RUNNER_TEMP/issue.cut"
+            printf '\n\n(cut, the full report is in the run summary: %s)\n' "$RUN_URL" >> "$RUNNER_TEMP/issue.cut"
+            mv "$RUNNER_TEMP/issue.cut" "$RUNNER_TEMP/issue.md"
+          fi
+          number="$(gh issue list --label api-drift --state open --json number -q '.[0].number')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --title "Search Console API drift" --body-file "$RUNNER_TEMP/issue.md"
+          else
+            gh issue create --title "Search Console API drift" --label api-drift --body-file "$RUNNER_TEMP/issue.md"
+          fi
