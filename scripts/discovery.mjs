@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 
-export const DOCS = { searchconsole: "api/searchconsole-v1.json" };
+export const DOCS = {
+  searchconsole: "api/searchconsole-v1.json",
+  chromeuxreport: "api/chromeuxreport-v1.json",
+  pagespeedonline: "api/pagespeedonline-v5.json",
+};
 const DROP = new Set(["description", "enumDescriptions", "annotations", "id"]);
 
 export function loadDocs(paths) {

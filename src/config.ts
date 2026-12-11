@@ -2,6 +2,8 @@ import {
   GoogleSearchConsoleClient,
   WEBMASTERS_BASE_URL,
   SEARCHCONSOLE_BASE_URL,
+  CRUX_BASE_URL,
+  PAGESPEED_BASE_URL,
 } from "./gsc/client.js";
 import { createTokenProvider } from "./gsc/auth.js";
 
@@ -9,6 +11,7 @@ const serviceAccountKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
 const serviceAccountKeyPath =
   (process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH || "").trim() || undefined;
 const siteUrl = (process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL || "").trim() || undefined;
+const apiKey = (process.env.GOOGLE_API_KEY || "").trim() || undefined;
 const allowDestructive = /^(1|true|yes)$/i.test(
   (process.env.GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE || "").trim(),
 );
@@ -36,3 +39,17 @@ export const inspectionClient = new GoogleSearchConsoleClient(
   tokenProvider,
   SEARCHCONSOLE_BASE_URL,
 );
+
+const apiKeyProvider = async () => apiKey!;
+
+export const webVitalsClients = apiKey
+  ? {
+      crux: new GoogleSearchConsoleClient(apiKeyProvider, CRUX_BASE_URL, 30000, "apiKey"),
+      pagespeed: new GoogleSearchConsoleClient(
+        apiKeyProvider,
+        PAGESPEED_BASE_URL,
+        120000,
+        "apiKey",
+      ),
+    }
+  : undefined;

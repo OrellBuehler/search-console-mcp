@@ -11,6 +11,10 @@ and property management**. Published to npm as `@orellbuehler/search-console-mcp
 the compiled `dist/index.js` is the `bin` entry. See `README.md` for the tool catalog and env-var
 reference.
 
+With `GOOGLE_API_KEY` set it also registers **Core Web Vitals** tools (`get_core_web_vitals`,
+`run_pagespeed`) over the Chrome UX Report API and PageSpeed Insights v5, which authenticate with an
+API key instead of the service account.
+
 Note the Indexing API (requesting URL (re)indexing) is a **different, unrelated** API restricted to
 job postings and livestreams — it is not used here. Neither is Google Analytics.
 
@@ -41,7 +45,10 @@ Node 20 and 22 — all must pass. Run them locally before committing.
 
 - `api/searchconsole-v1.json` pins the Google discovery document the tools are written against (it
   describes both `searchconsole` v1 and the `webmasters` v3 methods the tools call on
-  `www.googleapis.com`); `api/discovery.version` holds `<api> <version> <revision>`. A discovery
+  `www.googleapis.com`); `api/chromeuxreport-v1.json` and `api/pagespeedonline-v5.json` pin the CrUX
+  and PageSpeed Insights documents for the Core Web Vitals tools. `api/discovery.version` holds one
+  `<api> <version> <revision>` line per document, and `scripts/discovery.mjs` (`DOCS`) and
+  `scripts/update-discovery.mjs` list them; the drift workflow compares all three. A discovery
   document has no release tags and its `revision` moves constantly, so the pin cannot be compared
   byte for byte with upstream: `scripts/api-contract.mjs` only checks that the version file matches
   the revision inside the document. `api/` is in `.prettierignore` (raw upstream JSON).
@@ -76,13 +83,18 @@ the two REST clients.
   (including `siteUrl` from `GOOGLE_SEARCH_CONSOLE_SITE_URL` and `allowDestructive` from
   `GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE`), `client` (webmasters v3: analytics, sitemaps, sites)
   and `inspectionClient` (searchconsole v1: URL inspection).
+- **`GOOGLE_API_KEY`** (read in `config.ts`) is one key for both Core Web Vitals APIs. It builds
+  `webVitalsClients` (`crux`, `pagespeed`); `createServer` takes them as an optional fifth argument
+  and only calls `registerWebVitalsTools` when present, so the tools do not exist without the key.
 - **`src/gsc/auth.ts`** — `createTokenProvider(auth)`: signs an RS256 service-account JWT with
   `jose` and exchanges it at `https://oauth2.googleapis.com/token` for an OAuth access token, cached
   until expiry with a 60 s buffer. Single scope (`webmasters`); one provider serves both clients.
   The key JSON is loaded lazily on first use (inline or from a file path). No `googleapis` /
   `google-auth-library` dependency.
-- **`src/gsc/client.ts`** — `GoogleSearchConsoleClient`, a thin `fetch` wrapper. One class, two
-  instances built from `WEBMASTERS_BASE_URL` and `SEARCHCONSOLE_BASE_URL`. `get`/`post`/`put`/`del`;
+- **`src/gsc/client.ts`** — `GoogleSearchConsoleClient`, a thin `fetch` wrapper. One class, four
+  instances built from `WEBMASTERS_BASE_URL`, `SEARCHCONSOLE_BASE_URL`, `CRUX_BASE_URL` and
+  `PAGESPEED_BASE_URL`; the last two use `authStyle` `"apiKey"` (the token provider returns the key,
+  sent as `X-Goog-Api-Key`, never in the URL). `get`/`post`/`put`/`del`;
   `post` and `put` take an optional body (`submit_sitemap` and `add_site` are body-less PUTs) and
   tolerate empty response bodies. Throws on non-2xx with the response body in the message.
 - **`src/gsc/format.ts`** — `ok`/`err` (MCP content envelopes; `ok` passes strings through
@@ -92,7 +104,9 @@ the two REST clients.
 - **`src/tools/*.ts`** — each exports a `register*Tools(server, client, defaultSiteUrl?)` function
   that `server.ts` calls: `analytics` (searchAnalytics/query + `top_queries`/`top_pages` wrappers),
   `sitemaps` and `sites` (both take a fourth `allowDestructive` argument) on the webmasters client,
-  `inspection` on the searchconsole client.
+  `inspection` on the searchconsole client, `webvitals` (`get_core_web_vitals`, `run_pagespeed`) on
+  the CrUX and PageSpeed clients. `run_pagespeed` returns a trimmed summary (the raw Lighthouse
+  result is megabytes), unlike the other tools which pass the response through.
 - **`src/tools/shared.ts`** — Zod shapes reused across tool modules: `siteArg`, `startDateArg`,
   `endDateArg`, `countryArg`, `deviceArg`. Reuse these instead of redeclaring them.
 

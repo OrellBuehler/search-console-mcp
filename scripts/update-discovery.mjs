@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 const out = resolve(process.argv[2] ?? "api");
 mkdirSync(out, { recursive: true });
 
-const apis = [{ name: "searchconsole", version: "v1", file: "searchconsole-v1.json" }];
+const apis = [
+  { name: "searchconsole", version: "v1", file: "searchconsole-v1.json" },
+  { name: "chromeuxreport", version: "v1", file: "chromeuxreport-v1.json" },
+  { name: "pagespeedonline", version: "v5", file: "pagespeedonline-v5.json" },
+];
 const pins = [];
 for (const { name, version, file } of apis) {
   const res = await fetch(`https://${name}.googleapis.com/$discovery/rest?version=${version}`);

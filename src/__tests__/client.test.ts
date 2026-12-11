@@ -47,6 +47,17 @@ describe("GoogleSearchConsoleClient", () => {
     expect(options.headers.Authorization).toBe("Bearer tok");
   });
 
+  it("sends an API key header instead of a bearer token in apiKey mode", async () => {
+    mockFetch.mockResolvedValueOnce(resp({}));
+    await new GoogleSearchConsoleClient(async () => "key", WEBMASTERS_BASE_URL, 1000, "apiKey").get(
+      "/sites",
+    );
+    const [url, options] = mockFetch.mock.calls[0];
+    expect(options.headers["X-Goog-Api-Key"]).toBe("key");
+    expect(options.headers.Authorization).toBeUndefined();
+    expect(new URL(url).search).toBe("");
+  });
+
   it("posts JSON bodies with content type", async () => {
     mockFetch.mockResolvedValueOnce(resp({}));
     await client.post("/sites/x/searchAnalytics/query", { startDate: "2026-01-01" });

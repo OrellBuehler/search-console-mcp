@@ -2,6 +2,8 @@ import type { TokenProvider } from "./auth.js";
 
 export const WEBMASTERS_BASE_URL = "https://www.googleapis.com/webmasters/v3";
 export const SEARCHCONSOLE_BASE_URL = "https://searchconsole.googleapis.com/v1";
+export const CRUX_BASE_URL = "https://chromeuxreport.googleapis.com/v1";
+export const PAGESPEED_BASE_URL = "https://pagespeedonline.googleapis.com/pagespeedonline/v5";
 
 export type QueryParams = Record<string, string | number | boolean | string[] | undefined>;
 
@@ -13,6 +15,7 @@ export class GoogleSearchConsoleClient {
     private tokenProvider: TokenProvider,
     baseUrl: string = WEBMASTERS_BASE_URL,
     timeoutMs = 30000,
+    private authStyle: "bearer" | "apiKey" = "bearer",
   ) {
     this.baseUrl = baseUrl;
     this.timeoutMs = timeoutMs;
@@ -41,7 +44,9 @@ export class GoogleSearchConsoleClient {
       res = await fetch(url, {
         ...options,
         headers: {
-          Authorization: `Bearer ${token}`,
+          ...(this.authStyle === "apiKey"
+            ? { "X-Goog-Api-Key": token }
+            : { Authorization: `Bearer ${token}` }),
           Accept: "application/json",
           ...(typeof options.body === "string" ? { "Content-Type": "application/json" } : {}),
           ...((options.headers as Record<string, string>) ?? {}),
