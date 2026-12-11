@@ -10,7 +10,8 @@ MCP server for **Google Search Console** that exposes the official
 
 Its focus is **search performance and index health** — querying clicks, impressions, CTR and
 position by query, page, country, device or date, checking whether a URL is indexed and why not,
-and managing the sitemaps and properties of an account.
+and managing the sitemaps and properties of an account. With a Google API key it also reports
+**Core Web Vitals** from the Chrome UX Report and PageSpeed Insights.
 
 > **What it deliberately does not do:** no requesting (re)indexing of URLs — the separate
 > [Indexing API](https://developers.google.com/search/apis/indexing-api/v3/quickstart) only supports
@@ -62,6 +63,12 @@ factor in front of it. Keep it outside the repository and consider `chmod 600`.
 | `GOOGLE_SERVICE_ACCOUNT_KEY`              | one of   | The service account JSON key inline, as a raw JSON string                  |
 | `GOOGLE_SEARCH_CONSOLE_SITE_URL`          | no       | Default property, so tools can omit `site_url`                             |
 | `GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE` | no       | Set to `1`, `true` or `yes` to register `delete_sitemap` and `delete_site` |
+| `GOOGLE_API_KEY`                          | no       | API key that enables `get_core_web_vitals` and `run_pagespeed`             |
+
+`GOOGLE_API_KEY` is a plain Google Cloud API key, not the service account: create one under **APIs
+& Services → Credentials** in a project that has the **Chrome UX Report API** and the **PageSpeed
+Insights API** enabled, and restrict it to those two APIs. Without it the two Core Web Vitals tools
+are not registered.
 
 A property is identified either as a **URL-prefix property** like `https://example.com/` (protocol
 and trailing slash matter — `https://example.com/` and `http://example.com/` are different
@@ -99,16 +106,18 @@ the exact strings.
 - "Resubmit the sitemap after yesterday's site restructure."
 - "Which pages ranking for 'mcp server' compete with each other?"
 - "Compare our Discover traffic to web search traffic this quarter."
+- "How much of our traffic comes from non-brand queries, and how much from AI features?"
+- "Do our Core Web Vitals pass on mobile, and how did LCP develop over the last six months?"
 
 ## Tools
 
 ### Search analytics
 
-| Tool                     | Description                                                                                          |
-| ------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `query_search_analytics` | Full-power performance query: any dimensions, filters, regex, search type, pagination up to 25k rows |
-| `top_queries`            | Top search queries by clicks, optionally narrowed to a page, country or device                       |
-| `top_pages`              | Top pages by clicks, optionally narrowed to a query substring, country or device                     |
+| Tool                     | Description                                                                                                                            |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `query_search_analytics` | Full-power performance query: any dimensions, filters, regex, search type, generative AI scope, brand split, pagination up to 25k rows |
+| `top_queries`            | Top search queries by clicks, optionally narrowed to a page, country or device                                                         |
+| `top_pages`              | Top pages by clicks, optionally narrowed to a query substring, country or device                                                       |
 
 ### Sitemaps
 
@@ -134,6 +143,13 @@ the exact strings.
 | ------------- | --------------------------------------------------------------------------------------------- |
 | `inspect_url` | Google index status of a URL: verdict, coverage, canonicals, last crawl, rich results, robots |
 
+### Core Web Vitals (requires `GOOGLE_API_KEY`)
+
+| Tool                  | Description                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `get_core_web_vitals` | Real-user LCP, INP, CLS, FCP and TTFB for an origin or URL from the Chrome UX Report, optionally with history |
+| `run_pagespeed`       | PageSpeed Insights (Lighthouse) lab scores and failed audits for one URL, plus its CrUX field data            |
+
 ## Notes & caveats
 
 - **Performance data lags ~2–3 days.** The convenience tools default their date range to end 3 days
@@ -145,6 +161,9 @@ the exact strings.
   is the last page.
 - **URL inspection quota** is about 2,000 calls/day per property and 600/minute — inspect
   selectively, not in bulk.
+- **Incomplete data.** With `data_state: "all"` the response carries `metadata.firstIncompleteDate`
+  (or `firstIncompleteHour` when grouping by hour); values from that point on may still change.
+- **`scope: "GENERATIVE_AI"`** restricts a query to performance in Google's generative AI features.
 - **The `hour` dimension** requires `data_state: "hourly_all"` and only covers the last ~10 days.
 - **Your search data goes to the LLM.** Everything a tool returns becomes model context; don't
   connect properties whose data must not leave your environment.

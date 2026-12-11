@@ -104,6 +104,54 @@ describe("analytics tools", () => {
     expect(body).toEqual({ startDate: "2026-07-01", endDate: "2026-07-31", rowLimit: 1000 });
   });
 
+  it("query_search_analytics passes scope, branded classification and the new enum values", async () => {
+    mockFetch.mockResolvedValueOnce(
+      resp({ rows: [], metadata: { firstIncompleteDate: "2026-08-21" } }),
+    );
+    const res = await tools.get("query_search_analytics")!({
+      start_date: "2026-07-01",
+      end_date: "2026-07-31",
+      dimensions: ["date", "BRANDED_CLASSIFICATION"],
+      search_type: "WEB_MULTIMODAL",
+      scope: "GENERATIVE_AI",
+      filters: [
+        { dimension: "BRANDED_CLASSIFICATION", operator: "NOT_EQUALS", expression: "BRANDED" },
+      ],
+      aggregation_type: "BY_NEWS_SHOWCASE_PANEL",
+      data_state: "all",
+    });
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({
+      startDate: "2026-07-01",
+      endDate: "2026-07-31",
+      dimensions: ["date", "BRANDED_CLASSIFICATION"],
+      type: "WEB_MULTIMODAL",
+      scope: "GENERATIVE_AI",
+      dimensionFilterGroups: [
+        {
+          groupType: "and",
+          filters: [
+            { dimension: "BRANDED_CLASSIFICATION", operator: "NOT_EQUALS", expression: "BRANDED" },
+          ],
+        },
+      ],
+      aggregationType: "BY_NEWS_SHOWCASE_PANEL",
+      rowLimit: 1000,
+      dataState: "all",
+    });
+    expect(JSON.parse(res.content[0].text!).metadata).toEqual({
+      firstIncompleteDate: "2026-08-21",
+    });
+  });
+
+  it("the schema accepts the discovery document enums", () => {
+    const schema = schemas.get("query_search_analytics")!;
+    expect(schema.scope.safeParse("OVERALL").success).toBe(true);
+    expect(schema.scope.safeParse("SCOPE_UNSPECIFIED").success).toBe(false);
+    expect(schema.search_type.safeParse("WEB_MULTIMODAL").success).toBe(true);
+    expect(schema.aggregation_type.safeParse("BY_NEWS_SHOWCASE_PANEL").success).toBe(true);
+    expect(schema.dimensions.safeParse(["BRANDED_CLASSIFICATION"]).success).toBe(true);
+  });
+
   it("query_search_analytics enforces the 25000 row cap in its schema", () => {
     const schema = schemas.get("query_search_analytics")!;
     expect(schema.row_limit.safeParse(25000).success).toBe(true);
@@ -144,6 +192,15 @@ describe("analytics tools", () => {
         ],
       },
     ]);
+  });
+
+  it("top_queries and top_pages pass scope through", async () => {
+    mockFetch.mockResolvedValue(resp({ rows: [] }));
+    await tools.get("top_queries")!({ scope: "GENERATIVE_AI" });
+    await tools.get("top_pages")!({ scope: "GENERATIVE_AI" });
+    for (const call of mockFetch.mock.calls) {
+      expect(JSON.parse(call[1].body).scope).toBe("GENERATIVE_AI");
+    }
   });
 
   it("top_queries lets explicit dates win over the default range", async () => {

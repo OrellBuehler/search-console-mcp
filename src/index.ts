@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { client, inspectionClient, config } from "./config.js";
+import { client, inspectionClient, webVitalsClients, config } from "./config.js";
 import { createServer } from "./server.js";
 
-const server = createServer(client, inspectionClient, config.siteUrl, config.allowDestructive);
+const server = createServer(
+  client,
+  inspectionClient,
+  config.siteUrl,
+  config.allowDestructive,
+  webVitalsClients,
+);
 const transport = new StdioServerTransport();
 try {
   await server.connect(transport);

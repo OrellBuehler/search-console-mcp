@@ -45,6 +45,7 @@ const modules = {
   "../tools/inspection.js": "registerInspectionTools",
   "../tools/sitemaps.js": "registerSitemapTools",
   "../tools/sites.js": "registerSitesTools",
+  "../tools/webvitals.js": "registerWebVitalsTools",
 } as const;
 
 if (log) {

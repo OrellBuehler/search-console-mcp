@@ -27,3 +27,10 @@ export const deviceArg = z
   .enum(["DESKTOP", "MOBILE", "TABLET"])
   .optional()
   .describe("Filter to a device type");
+
+export const scopeArg = z
+  .enum(["OVERALL", "GENERATIVE_AI"])
+  .optional()
+  .describe(
+    "Performance scope: OVERALL (default) or GENERATIVE_AI for performance in Google's generative AI features only",
+  );

@@ -42,6 +42,8 @@ jobs:
         run: |
           node scripts/api-drift.mjs \
             --pinned api/searchconsole-v1.json --compare "$RUNNER_TEMP/live/searchconsole-v1.json" \
+            --pinned api/chromeuxreport-v1.json --compare "$RUNNER_TEMP/live/chromeuxreport-v1.json" \
+            --pinned api/pagespeedonline-v5.json --compare "$RUNNER_TEMP/live/pagespeedonline-v5.json" \
             --used "$RUNNER_TEMP/endpoints.json" \
             --out "$RUNNER_TEMP/drift.md" --github-output "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
@@ -56,7 +58,7 @@ jobs:
           set -euo pipefail
           PINNED="$(paste -sd';' api/discovery.version)"
           LIVE="$(paste -sd';' "$RUNNER_TEMP/live/discovery.version")"
-          gh label create api-drift --color D42D24 --description "Search Console API changed upstream" --force > /dev/null
+          gh label create api-drift --color D42D24 --description "Search Console, CrUX or PageSpeed API changed upstream" --force > /dev/null
           {
             echo "The tools are pinned to the discovery document \`$PINNED\` (name version revision); the live one is \`$LIVE\`. The API surface changed: a method the tools use changed or was removed, or methods were added."
             echo
@@ -73,7 +75,7 @@ jobs:
           fi
           number="$(gh issue list --label api-drift --state open --json number -q '.[0].number')"
           if [ -n "$number" ]; then
-            gh issue edit "$number" --title "Search Console API drift" --body-file "$RUNNER_TEMP/issue.md"
+            gh issue edit "$number" --title "Google API drift" --body-file "$RUNNER_TEMP/issue.md"
           else
-            gh issue create --title "Search Console API drift" --label api-drift --body-file "$RUNNER_TEMP/issue.md"
+            gh issue create --title "Google API drift" --label api-drift --body-file "$RUNNER_TEMP/issue.md"
           fi

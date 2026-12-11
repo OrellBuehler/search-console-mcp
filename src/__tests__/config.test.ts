@@ -7,6 +7,7 @@ describe("config", () => {
     vi.stubEnv("GOOGLE_SERVICE_ACCOUNT_KEY_PATH", "");
     vi.stubEnv("GOOGLE_SEARCH_CONSOLE_SITE_URL", "");
     vi.stubEnv("GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE", "");
+    vi.stubEnv("GOOGLE_API_KEY", "");
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -56,5 +57,17 @@ describe("config", () => {
       const { config } = await import("../config.js");
       expect(config.allowDestructive).toBe(true);
     }
+  });
+
+  it("builds the web vitals clients only when GOOGLE_API_KEY is set", async () => {
+    vi.stubEnv("GOOGLE_SERVICE_ACCOUNT_KEY_PATH", "/tmp/service-account.json");
+    expect((await import("../config.js")).webVitalsClients).toBeUndefined();
+    vi.resetModules();
+    vi.stubEnv("GOOGLE_API_KEY", "k");
+    const { webVitalsClients } = await import("../config.js");
+    expect(webVitalsClients?.crux.baseUrl).toBe("https://chromeuxreport.googleapis.com/v1");
+    expect(webVitalsClients?.pagespeed.baseUrl).toBe(
+      "https://pagespeedonline.googleapis.com/pagespeedonline/v5",
+    );
   });
 });
