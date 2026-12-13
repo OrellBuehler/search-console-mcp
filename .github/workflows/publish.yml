@@ -113,6 +113,37 @@ jobs:
           echo "publish failed after 5 attempts" >&2
           exit 1
 
+  smoke:
+    if: needs.prepare.outputs.dry_run != 'true'
+    needs: [prepare, publish]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Wait for the registry
+        shell: bash
+        run: |
+          name=$(node -p "require('./package.json').name")
+          for _ in $(seq 40); do
+            tarball=$(npm view "$name@$VERSION" dist.tarball 2>/dev/null) && [ -n "$tarball" ] && curl -fsSIL "$tarball" >/dev/null 2>&1 && exit 0
+            sleep 15
+          done
+          echo "$name@$VERSION not visible on the registry after 10 minutes" >&2
+          exit 1
+      - name: Smoke test
+        shell: bash
+        run: node scripts/smoke-test.mjs "$(node -p "require('./package.json').name")@$VERSION" "$VERSION"
+
   release:
     if: needs.prepare.outputs.dry_run != 'true' && github.event_name == 'workflow_dispatch'
     needs: [prepare, publish]
