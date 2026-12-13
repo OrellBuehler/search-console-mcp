@@ -190,14 +190,12 @@ npx @modelcontextprotocol/inspector node dist/index.js
 
 ## CI / Releasing
 
-CI runs `format:check`, `lint`, `typecheck`, `check:api`, `test` and `build` on Node 20 and 22. Publishing happens
-on GitHub release via npm trusted publishing (OIDC, no tokens):
+CI runs `format:check`, `lint`, `typecheck`, `check:api`, `test` and `build` on Node 20 and 22.
 
-```bash
-npm version patch
-git push --follow-tags
-gh release create "v$(node -p "require('./package.json').version")" --generate-notes
-```
+Run Actions > Publish > Run workflow with the version (or `gh workflow run publish.yml -f version=X.Y.Z`).
+It builds, publishes to npm via trusted publishing (OIDC, no tokens), creates the tag and GitHub release, and
+smoke-tests the published package; `dry_run` stops before publishing. The version committed in `package.json`
+is a `0.0.0` placeholder, stamped at build time by `scripts/set-version.sh`.
 
 ## License
 
