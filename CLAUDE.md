@@ -7,9 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A STDIO MCP server that exposes the **official Google Search Console API** (webmasters v3 +
 searchconsole v1) as tools for AI agents, centered on **search performance** (clicks, impressions,
 CTR, position by query/page/country/device/date), **index health** (URL inspection) and **sitemap
-and property management**. Published to npm as `@orellbuehler/search-console-mcp` and run via `npx`;
-the compiled `dist/index.js` is the `bin` entry. See `README.md` for the tool catalog and env-var
-reference.
+and property management**. A Rust crate (ported from TypeScript) that builds the binary
+`search-console-mcp`. It is distributed three ways: GitHub Release assets, the npm package
+`@orellbuehler/search-console-mcp` (prebuilt binaries for five platforms behind a tiny Node launcher,
+`bin/search-console-mcp.js`, run via `npx`), and `cargo install --git`. See `README.md` for the tool
+catalog and env-var reference.
 
 With `GOOGLE_API_KEY` set it also registers **Core Web Vitals** tools (`get_core_web_vitals`,
 `run_pagespeed`) over the Chrome UX Report API and PageSpeed Insights v5, which authenticate with an
@@ -21,25 +23,32 @@ job postings and livestreams — it is not used here. Neither is Google Analytic
 ## Commands
 
 ```bash
-npm run build         # tsc -p tsconfig.build.json -> dist/
-npm test              # vitest run (all tests)
-npm run test:watch    # vitest watch
-npm run lint          # eslint src
-npm run typecheck     # tsc --noEmit
-npm run format        # prettier --write .
-npm run format:check  # prettier --check . (what CI runs)
-npm run check:api     # tests + contract check against the pinned discovery document
+cargo build --release                        # target/release/search-console-mcp
+cargo test                                   # all unit and integration tests
+cargo fmt --check                            # cargo fmt to fix
+cargo clippy --all-targets -- -D warnings
+scripts/check-api.sh                         # tests with request logging, then the contract check against the pinned discovery documents
+node scripts/update-discovery.mjs            # pin the live discovery documents
+scripts/check-npm-package.sh                 # needs binaries/linux-x64/search-console-mcp (see below)
 ```
 
 Run a single test file or pattern:
 
 ```bash
-npx vitest run src/__tests__/analytics.test.ts
-npx vitest run -t "top_queries"
+cargo test --test analytics
+cargo test --test analytics top_queries
 ```
 
-CI (`.github/workflows/ci.yml`) runs `format:check`, `lint`, `typecheck`, `check:api`, and `test` + `build` on
-Node 20 and 22 — all must pass. Run them locally before committing.
+CI (`.github/workflows/ci.yml`) runs fmt, clippy, test, the API contract check, a build of all five
+targets (`build.yml`, a reusable workflow also used by `publish.yml`) and
+`scripts/check-npm-package.sh`. The first three gates also run locally on every commit via
+[prek](https://github.com/j178/prek) hooks (`.pre-commit-config.yaml`); run `prek install` once per
+clone. Run them locally before committing.
+
+## Disk hygiene
+
+`target/` grows to several GB. When work in this repo is finished, run `cargo clean`, and remove any
+temporary worktrees (`git worktree remove`).
 
 ## API coverage and drift
 
@@ -51,16 +60,15 @@ Node 20 and 22 — all must pass. Run them locally before committing.
   `scripts/update-discovery.mjs` list them; the drift workflow compares all three. A discovery
   document has no release tags and its `revision` moves constantly, so the pin cannot be compared
   byte for byte with upstream: `scripts/api-contract.mjs` only checks that the version file matches
-  the revision inside the document. `api/` is in `.prettierignore` (raw upstream JSON).
-- `src/__tests__/setup.ts` (vitest `setupFiles`) wraps the `register*Tools` functions with
-  `vi.doMock`: with `SEARCH_CONSOLE_ENDPOINT_LOG` set, it logs every registered tool and every
-  request its handler makes through the mocked `fetch` (`tool<TAB>method<TAB>path<TAB>query`).
-  `src/__tests__/server.test.ts` registers every tool, destructive ones included. Without the env
-  var the setup does nothing. A new `register*Tools` module needs an entry in `setup.ts`.
-- `scripts/api-contract.mjs` matches that log against the pinned document and fails for a request
+  the revision inside the document.
+- With `SEARCH_CONSOLE_ENDPOINT_LOG` set, the test harness (`tests/common/mod.rs`) logs every tool a
+  test registers and every request `Env::call` makes against the mock (`tool<TAB>method<TAB>path<TAB>query`).
+  The mock serves the clients under the real path prefixes (`/webmasters/v3`, `/v1`,
+  `/pagespeedonline/v5`) so the paths match the discovery templates.
+- `scripts/api-contract.mjs` matches that log against the pinned documents and fails for a request
   no method matches, a deprecated method, a query parameter the method does not list, a tool no
-  test calls, and a method that has neither a tool nor a line in `api-scope.txt`. CI runs it through
-  `npm run check:api`.
+  test calls, and a method that has neither a tool nor a line in `api-scope.txt`. CI runs it after
+  the tests; locally run `scripts/check-api.sh`.
 - `api-scope.txt` accounts for every method without a tool by method id (`*` globs):
   `[out of scope]`, `[not covered yet]` (the backlog; remove a line when a tool covers it) and
   `[spec gaps]` (exact problem lines that are the spec's fault). Stale lines fail.
@@ -68,63 +76,93 @@ Node 20 and 22 — all must pass. Run them locally before committing.
   against the pinned one with `scripts/api-drift.mjs` (methods, paths, parameters, request and
   response schemas, deprecation). It opens or updates the `api-drift` issue only when a method the
   tools use changed or was removed, or methods were added; a revision-only bump does nothing.
-- To move to the live document: `node scripts/update-discovery.mjs`, then `npm run check:api`, give
-  every new method a tool or a line in `api-scope.txt` and adapt the tools whose methods changed.
+- To move to the live document: `node scripts/update-discovery.mjs`, then `scripts/check-api.sh`,
+  give every new method a tool or a line in `api-scope.txt` and adapt the tools whose methods changed.
 
 ## Architecture
 
-Request flow: `index.ts` reads config, builds the server via `server.ts:createServer(client,
-inspectionClient, siteUrl, allowDestructive)`, and connects it over stdio. Each tool calls one of
-the two REST clients.
+Request flow: `main.rs` reads `Config::from_env()` (exits with a message when neither
+`GOOGLE_SERVICE_ACCOUNT_KEY` nor `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` is set), builds the `Ctx` with
+`config.ctx()`, the `Registry` with `server.rs:build_registry(ctx, allow_destructive)` and serves it
+over stdio with `rmcp`.
 
-- **`src/index.ts`** — entry point. Stdio transport only (single-account).
-- **`src/config.ts`** — reads env at import time and **exits the process** if neither
-  `GOOGLE_SERVICE_ACCOUNT_KEY` nor `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` is set. Exports `config`
-  (including `siteUrl` from `GOOGLE_SEARCH_CONSOLE_SITE_URL` and `allowDestructive` from
-  `GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE`), `client` (webmasters v3: analytics, sitemaps, sites)
-  and `inspectionClient` (searchconsole v1: URL inspection).
-- **`GOOGLE_API_KEY`** (read in `config.ts`) is one key for both Core Web Vitals APIs. It builds
-  `webVitalsClients` (`crux`, `pagespeed`); `createServer` takes them as an optional fifth argument
-  and only calls `registerWebVitalsTools` when present, so the tools do not exist without the key.
-- **`src/gsc/auth.ts`** — `createTokenProvider(auth)`: signs an RS256 service-account JWT with
-  `jose` and exchanges it at `https://oauth2.googleapis.com/token` for an OAuth access token, cached
-  until expiry with a 60 s buffer. Single scope (`webmasters`); one provider serves both clients.
-  The key JSON is loaded lazily on first use (inline or from a file path). No `googleapis` /
-  `google-auth-library` dependency.
-- **`src/gsc/client.ts`** — `GoogleSearchConsoleClient`, a thin `fetch` wrapper. One class, four
-  instances built from `WEBMASTERS_BASE_URL`, `SEARCHCONSOLE_BASE_URL`, `CRUX_BASE_URL` and
-  `PAGESPEED_BASE_URL`; the last two use `authStyle` `"apiKey"` (the token provider returns the key,
-  sent as `X-Goog-Api-Key`, never in the URL). `get`/`post`/`put`/`del`;
-  `post` and `put` take an optional body (`submit_sitemap` and `add_site` are body-less PUTs) and
-  tolerate empty response bodies. Throws on non-2xx with the response body in the message.
-- **`src/gsc/format.ts`** — `ok`/`err` (MCP content envelopes; `ok` passes strings through
-  unquoted), `resolveSite` (per-tool `site_url` overriding `GOOGLE_SEARCH_CONSOLE_SITE_URL`,
-  throwing a helpful error if neither is set) and `defaultDateRange` (28 days ending 3 days ago,
-  UTC — Search Console data lags ~2–3 days).
-- **`src/tools/*.ts`** — each exports a `register*Tools(server, client, defaultSiteUrl?)` function
-  that `server.ts` calls: `analytics` (searchAnalytics/query + `top_queries`/`top_pages` wrappers),
-  `sitemaps` and `sites` (both take a fourth `allowDestructive` argument) on the webmasters client,
-  `inspection` on the searchconsole client, `webvitals` (`get_core_web_vitals`, `run_pagespeed`) on
-  the CrUX and PageSpeed clients. `run_pagespeed` returns a trimmed summary (the raw Lighthouse
-  result is megabytes), unlike the other tools which pass the response through.
-- **`src/tools/shared.ts`** — Zod shapes reused across tool modules: `siteArg`, `startDateArg`,
-  `endDateArg`, `countryArg`, `deviceArg`. Reuse these instead of redeclaring them.
+- **`src/config.rs`** — parses env: `site_url` from `GOOGLE_SEARCH_CONSOLE_SITE_URL`,
+  `allow_destructive` from `GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE` (`1`/`true`/`yes`), `api_key`
+  from `GOOGLE_API_KEY`. `Config::from_lookup` takes a lookup closure so tests never touch the real
+  environment. `Config::ctx` builds the clients: `client` (webmasters v3: analytics, sitemaps,
+  sites) and `inspection` (searchconsole v1) share one token provider; with an API key it also
+  builds `web_vitals` (`crux`, 30 s timeout; `pagespeed`, 120 s).
+- **`src/gsc/auth.rs`** — `TokenProvider`: signs an RS256 service-account JWT with `ring` and
+  exchanges it at `https://oauth2.googleapis.com/token` for an OAuth access token, cached until
+  expiry with a 60 s buffer. Single scope (`webmasters`). The key JSON is loaded lazily on first use
+  (inline or from a file path). `TokenProvider::with` takes the token URL and a `Clock` for tests.
+- **`src/gsc/client.rs`** — `GscClient`, a thin `reqwest` wrapper (rustls with ring, no OpenSSL).
+  `Auth` is `ServiceAccount` (bearer from the provider), `Bearer` (fixed token, tests) or `ApiKey`
+  (sent as `X-Goog-Api-Key`, never in the URL). `get`/`post`/`put`/`del`; `post` and `put` take an
+  optional body (`submit_sitemap` and `add_site` are body-less PUTs) and tolerate empty response
+  bodies. Errors on non-2xx carry `<status> <reason>: <body>`.
+- **`src/gsc/format.rs`** — `resolve_site` (per-tool `site_url` overriding the default, throwing a
+  helpful error if neither is set), `default_date_range` (28 days ending 3 days ago, UTC — Search
+  Console data lags ~2–3 days), `counted` (`{count, ...res}`) and `put` (insert when present).
+- **`src/registry.rs`** — `Registry::tool(name, description, schema, handler)`, `Ctx` (clients,
+  default site, clock), `Args`. `Registry::call` validates arguments against the schema and turns
+  handler results into the MCP text outcome (strings pass through unquoted, everything else via
+  `js::stringify`).
+- **`src/schema.rs`** — a schema DSL that mirrors zod 4: emits the JSON Schema `tools/list` serves,
+  validates arguments and reproduces zod's error messages. `tools/list` is byte-for-byte what the
+  TypeScript original served (`tests/fixtures/tools-list.json`, checked by `tests/server.rs`); do
+  not "tidy" descriptions or key order.
+- **`src/js.rs`, `src/v8json.rs`** — JavaScript-compatible number formatting, `JSON.stringify` key
+  order, `trim`, property `length`/object spread semantics and V8 `JSON.parse` error texts. Tool
+  output is text, so these keep it identical to the original; use them instead of `serde_json`
+  formatting when producing text a client sees.
+- **`src/tools/*.rs`** — each exports `pub fn register(r: &mut Registry)` (`sitemaps` and `sites`
+  take a second `allow_destructive` argument): `analytics` (searchAnalytics/query + `top_queries`/
+  `top_pages` wrappers), `sitemaps`, `sites`, `inspection`, `webvitals` (`get_core_web_vitals`,
+  `run_pagespeed`; registers nothing without `ctx.web_vitals`). `run_pagespeed` returns a trimmed
+  summary (the raw Lighthouse result is megabytes), unlike the other tools which pass the response
+  through.
+- **`src/tools/shared.rs`** — schema builders reused across tool modules: `site_arg`,
+  `start_date_arg`, `end_date_arg`, `country_arg`, `device_arg`, `scope_arg`. Reuse these instead
+  of redeclaring them.
+
+## Release builds and packaging
+
+- `build.yml` (reusable) builds the five targets: linux x64 and arm64 as static musl (native runners,
+  `musl-tools`, `CC_<target>=musl-gcc`), macOS x64 and arm64, windows x64 (MSVC).
+- The committed version is the placeholder `0.0.0` in `Cargo.toml`, `Cargo.lock` and `package.json`;
+  never bump it. A release stamps the real version at build time with `scripts/set-version.sh X.Y.Z`
+  (`scripts/check-npm-package.sh` checks both files agree).
+- Actions are pinned to commit SHAs in every workflow; dependabot (cargo and github-actions) keeps
+  them current.
+
+## Releasing
+
+Actions > Publish > Run workflow > version (or `gh workflow run publish.yml -f version=X.Y.Z`),
+from `main`. It builds all targets through `build.yml` with that version, lays the binaries out under
+`binaries/<platform>-<arch>/`, tests, publishes to npm with trusted publishing (retried on Sigstore
+flakes), then creates the tag `vX.Y.Z` and the GitHub release with
+`search-console-mcp-<platform>[.exe]` and `SHA256SUMS`. After publishing it installs the package with
+`npx` on Linux, macOS and Windows and checks `initialize` and `tools/list` (`scripts/smoke-test.mjs`).
+Tick `dry_run` to build, test, `npm publish --dry-run` and smoke-test the packed tarball without
+publishing. Drafting a release in the GitHub UI also publishes (version = tag without the `v`).
+Dependabot patch and minor PRs merge themselves once CI passes (`dependabot-automerge.yml`).
 
 ## Conventions
 
-- **ESM with Node16 module resolution: all relative imports must end in `.js`** (e.g.
-  `import { ok } from "../gsc/format.js"`), even though the source is `.ts`.
-- **Tool handler shape:** `server.tool(name, description, zodShape, async (args) => { try { return
-ok(...); } catch (e) { return err(e); } })`. The third argument is a raw Zod shape object. Match this
-  try/catch-`ok`/`err` style exactly.
+- **Tool handler shape:** `r.tool(name, description, object(vec![...]), |ctx, a| async move {
+  let site = resolve_site(a.str("site_url"), ctx.site_url.as_deref())?; ... Ok(value) })`. The
+  schema is `object(vec![])` when there are no params; errors convert through `?` into the error
+  envelope. Match the surrounding style.
 - **Tool args are snake_case** and every field gets a `.describe(...)`. Descriptions are long and
   agent-facing: name the fields that come back, state defaults and limits, and cross-reference
-  sibling tools ("For other dimensions use query_search_analytics").
-- **Site-scoped tools take an optional `site_url`** resolved through `resolveSite`. Exceptions:
+  sibling tools ("For other dimensions use query_search_analytics"). A changed description or schema
+  changes `tools/list`: update `tests/fixtures/tools-list.json` in the same change.
+- **Site-scoped tools take an optional `site_url`** resolved through `resolve_site`. Exceptions:
   `add_site` and `delete_site` require an explicit `site_url` — never add or delete the default
   property implicitly.
-- **Always `encodeURIComponent` site URLs and sitemap feedpaths in request paths** — they contain
-  `://` and would otherwise corrupt the URL.
+- **Always `enc` (encodeURIComponent) site URLs and sitemap feedpaths in request paths** — they
+  contain `://` and would otherwise corrupt the URL.
 - **Pass the API through, don't fabricate fields.** Surface whatever Google returns rather than
   hand-mapping into a fixed schema, so the server stays correct if fields are added or renamed.
 - **Don't add comments, docstrings, or type annotations** unless they already exist in the file
@@ -132,40 +170,24 @@ ok(...); } catch (e) { return err(e); } })`. The third argument is a raw Zod sha
 - **Scope of writes:** sitemap submit/delete and site add/delete only. Do **not** add Indexing API
   calls, property verification, or user/permission management.
 - **Destructive tools are opt-in.** `delete_sitemap` and `delete_site` are only registered when
-  `allowDestructive` is true (`GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE`). Implemented as an early
-  `if (!allowDestructive) return;` in the register function, with the gated tools after it, so the
-  gating is one obvious line rather than a per-tool condition. Any new delete or irreversible write
-  goes below that line.
+  `allow_destructive` is true. Implemented as an early `if !allow_destructive { return; }` in the
+  register function, with the gated tools after it, so the gating is one obvious line rather than a
+  per-tool condition. Any new delete or irreversible write goes below that line.
 - **Secrets:** the repo is public. Never log the service account key or access tokens; only read
-  them from env. Tests use a locally generated throwaway RSA key.
-
-## Releasing
-
-Actions > Publish > Run workflow > version (or `gh workflow run publish.yml -f version=X.Y.Z`),
-from `main`. It stamps that version into `package.json` and `package-lock.json`
-(`scripts/set-version.sh`; the committed version is a `0.0.0` placeholder, the server reads it from
-`package.json` at runtime), tests, publishes to npm (retried on Sigstore flakes), then creates the tag
-`vX.Y.Z` and the GitHub release. After publishing it installs the package with `npx` on Linux, macOS
-and Windows and checks `initialize` and `tools/list` (`scripts/smoke-test.mjs`). Tick `dry_run` to
-build, test, `npm publish --dry-run` and smoke-test the packed tarball without publishing. Drafting a
-release in the GitHub UI also publishes (version = tag without the `v`). Dependabot patch and minor
-PRs merge themselves once CI passes (`dependabot-automerge.yml`).
+  them from env. Tests use a throwaway RSA key (`tests/fixtures/test-key.pem`) that no Google
+  account knows.
 
 ## Tests
 
-Tests live in `src/__tests__/*.test.ts`. Tool tests pass a fake `{ tool: (name, desc, schema,
-handler) => ... }` server to the `register*Tools` function to capture handlers, construct a real
-`GoogleSearchConsoleClient` with a fake token provider (`async () => "tok"`), then stub global
-`fetch` and assert the exact request URL (path + `searchParams`) and request bodies — including the
-percent-encoding of site URLs and feedpaths, which is the part most likely to regress.
-`analytics.test.ts` uses fake timers to pin `defaultDateRange` and asserts the exact JSON body sent
-to `searchAnalytics/query` (filter wrapping into `dimensionFilterGroups`, rowLimit defaulting,
-omitted optionals staying absent). `client.test.ts` covers URL building, body-less PUTs, empty
-bodies and error handling; `auth.test.ts` signs with a generated RSA key and asserts the JWT
-header/claims, the `webmasters` scope and token caching; `config.ts` reads env at import time and
-exits if it's missing, so `config.test.ts` `vi.resetModules()` + `vi.stubEnv(...)` then dynamically
-`import()`s it.
-
-Gated modules (`sites`, `sitemaps`) take `allowDestructive` as an argument of the test `collect()`
-helper and assert the **exact list of registered tool names** when it is false, so a new destructive
-tool added above the gate fails the test.
+Integration tests live in `tests/*.rs` and drive the registry against a wiremock server.
+`tests/common/mod.rs` provides `env()` (all tools, default site `https://example.com/`), `site(..)`
+and `with(Setup { site, destructive, web_vitals })`, a fixed clock (`NOW`, 2026-08-23 12:00 UTC) for
+`default_date_range`, and the reply builders `ok`/`raw`/`empty`. `e.script(...)` queues replies,
+`e.call(name, args)` returns the tool outcome and `e.requests()` the recorded upstream requests, so
+tests assert the exact path (including the percent-encoding of site URLs and feedpaths, the part
+most likely to regress), query, headers and body. `tests/auth.rs` signs with the fixture key against
+a mock token endpoint and verifies the JWT header, claims, signature and caching; `tests/client.rs`
+covers URL building, body-less PUTs, empty bodies, error texts and timeouts; `tests/server.rs`
+compares `tools/list` and the validation errors with the fixtures captured from the TypeScript
+server, checks the destructive and web vitals gating, and runs the binary over stdio. The unit tests
+in `src/config.rs` cover the env parsing. Only mock servers are used; never point a test at Google.

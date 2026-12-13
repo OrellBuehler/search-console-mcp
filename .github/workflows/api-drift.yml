@@ -20,18 +20,18 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: List the methods the tools use
         env:
           SEARCH_CONSOLE_ENDPOINT_LOG: ${{ runner.temp }}/requests.log
         run: |
-          npx vitest run --silent
+          cargo +stable test --locked --quiet
           node scripts/api-contract.mjs --log "$RUNNER_TEMP/requests.log" --out "$RUNNER_TEMP/endpoints.json"
 
       - name: Fetch the live discovery document
@@ -62,7 +62,7 @@ jobs:
           {
             echo "The tools are pinned to the discovery document \`$PINNED\` (name version revision); the live one is \`$LIVE\`. The API surface changed: a method the tools use changed or was removed, or methods were added."
             echo
-            echo "To move to the live document: \`node scripts/update-discovery.mjs\`, then \`npm run check:api\`: give every new method a tool or a line in \`api-scope.txt\` and adapt the tools whose methods changed."
+            echo "To move to the live document: \`node scripts/update-discovery.mjs\`, then \`scripts/check-api.sh\`: give every new method a tool or a line in \`api-scope.txt\` and adapt the tools whose methods changed."
             echo
             cat "$RUNNER_TEMP/drift.md"
             echo

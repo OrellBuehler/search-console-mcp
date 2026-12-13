@@ -1,0 +1,493 @@
+[
+  {
+    "name": "query_search_analytics",
+    "description": "Query Google Search performance data for a property. Returns rows[] where each row has keys[] (one value per requested dimension, in order) plus clicks, impressions, ctr (0-1) and position (average, 1 = top). Rows are sorted by clicks descending (by date when grouping by date). When data_state is 'all' or 'hourly_all' the response may include metadata.firstIncompleteDate (grouping by date) or metadata.firstIncompleteHour (grouping by hour), in America/Los_Angeles time: all values from that date/hour on are still being collected and may change; it is absent when the range holds no incomplete data. Data lags ~2-3 days and is retained for 16 months; totals are privacy-filtered so summed rows can undercount. Max 25000 rows per call; if count equals row_limit, fetch the next page with start_row = previous start_row + row_limit (a response with fewer rows is the last page). The 'hour' dimension requires data_state 'hourly_all' and a date range within the last 10 days. Set scope 'GENERATIVE_AI' for performance in Google's generative AI features (AI Overviews / AI Mode) only. The 'BRANDED_CLASSIFICATION' dimension splits rows into BRANDED and NON_BRANDED queries. For a quick overview use top_queries or top_pages instead.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "start_date": {
+          "type": "string",
+          "description": "Start date YYYY-MM-DD (data is retained for 16 months)"
+        },
+        "end_date": {
+          "type": "string",
+          "description": "End date YYYY-MM-DD, inclusive (data for the last ~2-3 days is incomplete)"
+        },
+        "dimensions": {
+          "description": "Dimensions to group by, e.g. ['query'] or ['date','device']. Omit for aggregate totals over the whole range.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "date",
+              "query",
+              "page",
+              "country",
+              "device",
+              "searchAppearance",
+              "hour",
+              "BRANDED_CLASSIFICATION"
+            ]
+          }
+        },
+        "search_type": {
+          "description": "Search surface to report on (default: web). 'discover' and 'googleNews' don't support the query/page dimensions the same way. 'WEB_MULTIMODAL' is web multimodal search.",
+          "type": "string",
+          "enum": [
+            "web",
+            "image",
+            "video",
+            "news",
+            "discover",
+            "googleNews",
+            "WEB_MULTIMODAL"
+          ]
+        },
+        "scope": {
+          "description": "Performance scope: OVERALL (default) or GENERATIVE_AI for performance in Google's generative AI features only",
+          "type": "string",
+          "enum": [
+            "OVERALL",
+            "GENERATIVE_AI"
+          ]
+        },
+        "filters": {
+          "description": "Filters ANDed together, e.g. [{dimension:'query',operator:'contains',expression:'mcp'}]. Regex operators use RE2 syntax. NOT_EQUALS excludes exact matches. BRANDED_CLASSIFICATION takes BRANDED or NON_BRANDED, e.g. {dimension:'BRANDED_CLASSIFICATION',operator:'equals',expression:'NON_BRANDED'}.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dimension": {
+                "type": "string",
+                "enum": [
+                  "query",
+                  "page",
+                  "country",
+                  "device",
+                  "searchAppearance",
+                  "BRANDED_CLASSIFICATION"
+                ]
+              },
+              "operator": {
+                "type": "string",
+                "enum": [
+                  "equals",
+                  "NOT_EQUALS",
+                  "contains",
+                  "notContains",
+                  "includingRegex",
+                  "excludingRegex"
+                ]
+              },
+              "expression": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "dimension",
+              "operator",
+              "expression"
+            ]
+          }
+        },
+        "aggregation_type": {
+          "description": "How to aggregate (default: auto). byProperty is not supported with the page dimension. BY_NEWS_SHOWCASE_PANEL aggregates News Showcase panel data.",
+          "type": "string",
+          "enum": [
+            "auto",
+            "byPage",
+            "byProperty",
+            "BY_NEWS_SHOWCASE_PANEL"
+          ]
+        },
+        "row_limit": {
+          "description": "Max rows to return (default: 1000, max 25000)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25000
+        },
+        "start_row": {
+          "description": "Zero-based row offset for pagination (default: 0)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "data_state": {
+          "description": "'final' (default) for finalized data only, 'all' to include fresh data, 'hourly_all' when grouping by hour",
+          "type": "string",
+          "enum": [
+            "final",
+            "all",
+            "hourly_all"
+          ]
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ]
+    }
+  },
+  {
+    "name": "top_queries",
+    "description": "Top search queries for a property by clicks. Each row has keys[0] = the query plus clicks, impressions, ctr (0-1) and position (average, 1 = top). Defaults to the last 28 days ending 3 days ago (data lag). Optionally narrow to one page, country or device, or to generative AI features with scope. For other dimensions, regex filters, Discover/News data or pagination use query_search_analytics.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "start_date": {
+          "description": "Start date YYYY-MM-DD (default: 28-day range ending 3 days ago, due to data lag)",
+          "type": "string"
+        },
+        "end_date": {
+          "description": "End date YYYY-MM-DD, inclusive (default: 3 days ago; newer data may be incomplete)",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max queries to return (default: 25)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25000
+        },
+        "page": {
+          "description": "Restrict to one page's queries, full URL e.g. 'https://example.com/pricing'",
+          "type": "string"
+        },
+        "country": {
+          "description": "Filter to a country as ISO 3166-1 alpha-3 code, e.g. 'usa', 'che', 'deu'",
+          "type": "string"
+        },
+        "device": {
+          "description": "Filter to a device type",
+          "type": "string",
+          "enum": [
+            "DESKTOP",
+            "MOBILE",
+            "TABLET"
+          ]
+        },
+        "scope": {
+          "description": "Performance scope: OVERALL (default) or GENERATIVE_AI for performance in Google's generative AI features only",
+          "type": "string",
+          "enum": [
+            "OVERALL",
+            "GENERATIVE_AI"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "top_pages",
+    "description": "Top pages for a property by clicks from Google Search. Each row has keys[0] = the page URL plus clicks, impressions, ctr (0-1) and position (average, 1 = top). Defaults to the last 28 days ending 3 days ago (data lag). Optionally narrow to queries containing a string, to a country or device, or to generative AI features with scope. For other dimensions, regex filters, Discover/News data or pagination use query_search_analytics.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "start_date": {
+          "description": "Start date YYYY-MM-DD (default: 28-day range ending 3 days ago, due to data lag)",
+          "type": "string"
+        },
+        "end_date": {
+          "description": "End date YYYY-MM-DD, inclusive (default: 3 days ago; newer data may be incomplete)",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max pages to return (default: 25)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25000
+        },
+        "query_contains": {
+          "description": "Only count impressions/clicks from queries containing this substring",
+          "type": "string"
+        },
+        "country": {
+          "description": "Filter to a country as ISO 3166-1 alpha-3 code, e.g. 'usa', 'che', 'deu'",
+          "type": "string"
+        },
+        "device": {
+          "description": "Filter to a device type",
+          "type": "string",
+          "enum": [
+            "DESKTOP",
+            "MOBILE",
+            "TABLET"
+          ]
+        },
+        "scope": {
+          "description": "Performance scope: OVERALL (default) or GENERATIVE_AI for performance in Google's generative AI features only",
+          "type": "string",
+          "enum": [
+            "OVERALL",
+            "GENERATIVE_AI"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "list_sitemaps",
+    "description": "List sitemaps submitted for a property. Each sitemap has path, lastSubmitted, lastDownloaded, isPending, isSitemapsIndex, type, warnings and errors counts, and contents[] with per-type submitted/indexed URL counts. Pass sitemap_index to list the child sitemaps of a sitemap index file instead. Use submit_sitemap to add one and get_sitemap for a single sitemap's details.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "sitemap_index": {
+          "description": "URL of a sitemap index file, e.g. 'https://example.com/sitemap_index.xml'; lists the sitemaps it contains",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_sitemap",
+    "description": "Get one submitted sitemap's details: lastSubmitted, lastDownloaded, isPending (submitted but not yet processed), isSitemapsIndex, type, warnings and errors counts, and contents[] with submitted/indexed URL counts per content type. Get sitemap URLs from list_sitemaps.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "feedpath": {
+          "type": "string",
+          "description": "Full sitemap URL, e.g. 'https://example.com/sitemap.xml'"
+        }
+      },
+      "required": [
+        "feedpath"
+      ]
+    }
+  },
+  {
+    "name": "submit_sitemap",
+    "description": "Submit a sitemap (or resubmit an existing one to request reprocessing). The sitemap must be accessible at the given URL within the property. Processing is asynchronous — check status with get_sitemap (isPending, errors, warnings). Requires the service account to have Full permission on the property.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "feedpath": {
+          "type": "string",
+          "description": "Full sitemap URL, e.g. 'https://example.com/sitemap.xml'"
+        }
+      },
+      "required": [
+        "feedpath"
+      ]
+    }
+  },
+  {
+    "name": "delete_sitemap",
+    "description": "Delete a sitemap from Search Console. This removes the submission record; it does not delete the sitemap file from the website or immediately deindex its URLs. Requires GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE and Full permission on the property.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "feedpath": {
+          "type": "string",
+          "description": "Full sitemap URL, e.g. 'https://example.com/sitemap.xml'"
+        }
+      },
+      "required": [
+        "feedpath"
+      ]
+    }
+  },
+  {
+    "name": "list_sites",
+    "description": "List all Search Console properties the service account has access to. Each entry has siteUrl (either a URL-prefix property like 'https://example.com/' or a domain property like 'sc-domain:example.com') and permissionLevel (siteOwner, siteFullUser, siteRestrictedUser, or siteUnverifiedUser). Use the returned siteUrl values as site_url in the other tools. If a property is missing, its owner must add the service account's email under Settings > Users and permissions in Search Console.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_site",
+    "description": "Get one Search Console property's info: siteUrl and the service account's permissionLevel (siteOwner, siteFullUser, siteRestrictedUser, or siteUnverifiedUser). Returns 404 if the service account has no access to the property.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        }
+      }
+    }
+  },
+  {
+    "name": "add_site",
+    "description": "Add a property to the service account's Search Console account. The site must already be verified (by an owner adding the service account, or via prior verification) — this call does not verify ownership; an unverified site shows up with permissionLevel siteUnverifiedUser and its data is inaccessible. Returns no body on success; verify with get_site or list_sites.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "type": "string",
+          "description": "Property to add: 'https://example.com/' (URL-prefix) or 'sc-domain:example.com' (domain)"
+        }
+      },
+      "required": [
+        "site_url"
+      ]
+    }
+  },
+  {
+    "name": "delete_site",
+    "description": "Remove a property from the service account's Search Console account. This only removes the account's access to the property; it does not delete any data in Google or affect other users of the property. Requires GOOGLE_SEARCH_CONSOLE_ALLOW_DESTRUCTIVE.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "site_url": {
+          "type": "string",
+          "description": "Property to remove: 'https://example.com/' or 'sc-domain:example.com' (no default — must be explicit)"
+        }
+      },
+      "required": [
+        "site_url"
+      ]
+    }
+  },
+  {
+    "name": "inspect_url",
+    "description": "Inspect a URL's status in the Google index. Returns inspectionResult with indexStatusResult (verdict PASS/NEUTRAL/FAIL, coverageState e.g. 'Submitted and indexed', indexingState, lastCrawlTime, pageFetchState, robotsTxtState, googleCanonical vs userCanonical, sitemap[] and referringUrls[], crawledAs), plus ampResult and richResultsResult where applicable, and an inspectionResultLink into the Search Console UI. The URL must belong to the property (for a domain property use site_url 'sc-domain:example.com'). Quota: ~2000 calls/day per property, 600/minute — inspect selectively, not in bulk.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Fully-qualified URL to inspect, e.g. 'https://example.com/pricing'"
+        },
+        "site_url": {
+          "description": "Search Console property: URL-prefix property like 'https://example.com/' (trailing slash) or domain property like 'sc-domain:example.com' (defaults to GOOGLE_SEARCH_CONSOLE_SITE_URL)",
+          "type": "string"
+        },
+        "language_code": {
+          "description": "BCP-47 language for translated result messages, e.g. 'en-US' (default)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "get_core_web_vitals",
+    "description": "Real-user Core Web Vitals for an origin or a single URL from the Chrome UX Report (CrUX) API: field data from Chrome users over a rolling 28-day window, the same data as the Search Console Core Web Vitals report. Returns record.metrics keyed by metric name (largest_contentful_paint, interaction_to_next_paint, cumulative_layout_shift, first_contentful_paint, experimental_time_to_first_byte, ...), each with a histogram of good / needs-improvement / poor densities and percentiles.p75 (the value Google assesses), plus record.collectionPeriod and urlNormalizationDetails. Good / poor thresholds at p75: LCP 2500 / 4000 ms, INP 200 / 500 ms, CLS 0.1 / 0.25, FCP 1800 / 3000 ms, TTFB 800 / 1800 ms. Pass exactly one of origin or url (URL-level data needs enough traffic; otherwise found is false - fall back to the origin); with neither, the origin of GOOGLE_SEARCH_CONSOLE_SITE_URL is used when it is a URL-prefix property. Omit form_factor for all devices combined. Set include_history to also get the timeseries (weekly collection periods) in history.record: collectionPeriods[] plus per-metric percentilesTimeseries.p75s[] and histogramTimeseries[].densities[], index-aligned with collectionPeriods. Needs GOOGLE_API_KEY. For lab-based diagnostics of one URL use run_pagespeed.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "origin": {
+          "description": "Origin to look up, e.g. 'https://example.com' (all pages aggregated)",
+          "type": "string"
+        },
+        "url": {
+          "description": "Single page URL to look up, e.g. 'https://example.com/pricing'",
+          "type": "string"
+        },
+        "form_factor": {
+          "description": "Device class (default: all device classes combined)",
+          "type": "string",
+          "enum": [
+            "PHONE",
+            "DESKTOP",
+            "TABLET",
+            "ALL_FORM_FACTORS"
+          ]
+        },
+        "metrics": {
+          "description": "Restrict the response to these metrics, e.g. ['largest_contentful_paint','interaction_to_next_paint','cumulative_layout_shift']. Also: first_contentful_paint, first_input_delay, experimental_time_to_first_byte (default: every metric with data)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "include_history": {
+          "description": "Also fetch the timeseries of past collection periods (default: false)",
+          "type": "boolean"
+        },
+        "history_periods": {
+          "description": "Number of weekly collection periods in the history (default: 25, max 40)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        }
+      }
+    }
+  },
+  {
+    "name": "run_pagespeed",
+    "description": "Run a PageSpeed Insights (Lighthouse) analysis of one public URL. Takes 10-60 seconds. Returns categories (0-1 scores, performance by default), lab (Lighthouse metric audits: first-contentful-paint, largest-contentful-paint, total-blocking-time, cumulative-layout-shift, speed-index, interactive, server-response-time, each with numericValue, numericUnit and displayValue), failedAudits (audits scoring below 0.9 with the fix title and displayValue), and loadingExperience / originLoadingExperience (the CrUX field data for the page and its origin). Lab data is a single simulated load and varies between runs; for real-user data over time use get_core_web_vitals. Needs GOOGLE_API_KEY.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Public URL to analyze, e.g. 'https://example.com/pricing'"
+        },
+        "strategy": {
+          "description": "Device to emulate (default: DESKTOP, the API default)",
+          "type": "string",
+          "enum": [
+            "MOBILE",
+            "DESKTOP"
+          ]
+        },
+        "categories": {
+          "description": "Lighthouse categories to run (default: PERFORMANCE only)",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "PERFORMANCE",
+              "ACCESSIBILITY",
+              "BEST_PRACTICES",
+              "SEO",
+              "AGENTIC_BROWSING"
+            ]
+          }
+        },
+        "locale": {
+          "description": "Locale for the audit titles and display values, e.g. 'de' (default: en)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  }
+]
