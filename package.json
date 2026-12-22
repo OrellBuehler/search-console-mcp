@@ -2,28 +2,15 @@
   "name": "@orellbuehler/search-console-mcp",
   "version": "0.0.0",
   "description": "Model Context Protocol server for Google Search Console: query search analytics (clicks, impressions, CTR, position), manage sitemaps and properties, and inspect URL index status over the official Search Console API.",
-  "type": "module",
   "bin": {
-    "search-console-mcp": "dist/index.js"
+    "search-console-mcp": "bin/search-console-mcp.js"
   },
   "files": [
-    "dist",
-    "!dist/__tests__"
+    "bin/search-console-mcp.js",
+    "binaries"
   ],
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/index.js",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "prepare": "npm run build",
-    "check:api": "node scripts/check-api.mjs"
-  },
   "engines": {
-    "node": ">=20"
+    "node": ">=18"
   },
   "keywords": [
     "mcp",
@@ -36,7 +23,12 @@
     "sitemaps",
     "url-inspection",
     "llm",
-    "ai"
+    "ai",
+    "mcp-server",
+    "core-web-vitals",
+    "pagespeed",
+    "claude",
+    "ai-agents"
   ],
   "author": "Orell Bühler",
   "license": "MIT",
@@ -50,20 +42,5 @@
   },
   "publishConfig": {
     "access": "public"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.1",
-    "jose": "^6.0.11",
-    "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.7",
-    "eslint": "^10.4.1",
-    "eslint-config-prettier": "^10.1.8",
-    "prettier": "^3.8.3",
-    "typescript": "^5.8.3",
-    "typescript-eslint": "^8.60.0",
-    "vitest": "^5.1.2"
   }
 }

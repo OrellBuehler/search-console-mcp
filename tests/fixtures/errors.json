@@ -1,0 +1,202 @@
+[
+  {
+    "name": "query_search_analytics",
+    "arguments": {},
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Invalid input: expected string, received undefined at start_date\nInvalid input: expected string, received undefined at end_date"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": 1,
+      "end_date": "x",
+      "row_limit": 0,
+      "dimensions": [
+        "nope"
+      ],
+      "filters": [
+        {
+          "dimension": "x"
+        }
+      ]
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Invalid input: expected string, received number at start_date\nInvalid option: expected one of \"date\"|\"query\"|\"page\"|\"country\"|\"device\"|\"searchAppearance\"|\"hour\"|\"BRANDED_CLASSIFICATION\" at dimensions[0]\nInvalid option: expected one of \"query\"|\"page\"|\"country\"|\"device\"|\"searchAppearance\"|\"BRANDED_CLASSIFICATION\" at filters[0].dimension\nInvalid option: expected one of \"equals\"|\"NOT_EQUALS\"|\"contains\"|\"notContains\"|\"includingRegex\"|\"excludingRegex\" at filters[0].operator\nInvalid input: expected string, received undefined at filters[0].expression\nToo small: expected number to be >=1 at row_limit"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "row_limit": 1.5,
+      "start_row": -1,
+      "data_state": "x",
+      "search_type": "x",
+      "aggregation_type": "x",
+      "scope": "x"
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Invalid option: expected one of \"web\"|\"image\"|\"video\"|\"news\"|\"discover\"|\"googleNews\"|\"WEB_MULTIMODAL\" at search_type\nInvalid option: expected one of \"OVERALL\"|\"GENERATIVE_AI\" at scope\nInvalid option: expected one of \"auto\"|\"byPage\"|\"byProperty\"|\"BY_NEWS_SHOWCASE_PANEL\" at aggregation_type\nInvalid input: expected int, received number at row_limit\nToo small: expected number to be >=0 at start_row\nInvalid option: expected one of \"final\"|\"all\"|\"hourly_all\" at data_state"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "row_limit": 25001
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too big: expected number to be <=25000 at row_limit"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b"
+    },
+    "text": "Error: No site URL given. Pass site_url (e.g. 'https://example.com/' or 'sc-domain:example.com') or set GOOGLE_SEARCH_CONSOLE_SITE_URL."
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "row_limit": 1e+300
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too big: expected int to be <=9007199254740991 at row_limit\nToo big: expected number to be <=25000 at row_limit"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "start_row": 1e+300
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too big: expected int to be <=9007199254740991 at start_row"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "start_row": -9007199254740992
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too small: expected int to be >=-9007199254740991 at start_row\nToo small: expected number to be >=0 at start_row"
+  },
+  {
+    "name": "top_queries",
+    "arguments": {
+      "limit": 0,
+      "device": "PC"
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool top_queries: Too small: expected number to be >=1 at limit\nInvalid option: expected one of \"DESKTOP\"|\"MOBILE\"|\"TABLET\" at device"
+  },
+  {
+    "name": "top_queries",
+    "arguments": {
+      "site_url": "  "
+    },
+    "text": "Error: No site URL given. Pass site_url (e.g. 'https://example.com/' or 'sc-domain:example.com') or set GOOGLE_SEARCH_CONSOLE_SITE_URL."
+  },
+  {
+    "name": "top_pages",
+    "arguments": {
+      "limit": "5"
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool top_pages: Invalid input: expected number, received string at limit"
+  },
+  {
+    "name": "list_sitemaps",
+    "arguments": {
+      "sitemap_index": 3
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool list_sitemaps: Invalid input: expected string, received number at sitemap_index"
+  },
+  {
+    "name": "get_sitemap",
+    "arguments": {},
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_sitemap: Invalid input: expected string, received undefined at feedpath"
+  },
+  {
+    "name": "submit_sitemap",
+    "arguments": {
+      "feedpath": null
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool submit_sitemap: Invalid input: expected string, received null at feedpath"
+  },
+  {
+    "name": "delete_sitemap",
+    "arguments": {},
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool delete_sitemap: Invalid input: expected string, received undefined at feedpath"
+  },
+  {
+    "name": "get_site",
+    "arguments": {},
+    "text": "Error: No site URL given. Pass site_url (e.g. 'https://example.com/' or 'sc-domain:example.com') or set GOOGLE_SEARCH_CONSOLE_SITE_URL."
+  },
+  {
+    "name": "add_site",
+    "arguments": {},
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool add_site: Invalid input: expected string, received undefined at site_url"
+  },
+  {
+    "name": "delete_site",
+    "arguments": {
+      "site_url": 5
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool delete_site: Invalid input: expected string, received number at site_url"
+  },
+  {
+    "name": "inspect_url",
+    "arguments": {},
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool inspect_url: Invalid input: expected string, received undefined at url"
+  },
+  {
+    "name": "inspect_url",
+    "arguments": {
+      "url": "https://x/"
+    },
+    "text": "Error: No site URL given. Pass site_url (e.g. 'https://example.com/' or 'sc-domain:example.com') or set GOOGLE_SEARCH_CONSOLE_SITE_URL."
+  },
+  {
+    "name": "get_core_web_vitals",
+    "arguments": {
+      "origin": "a",
+      "url": "b"
+    },
+    "text": "Error: Pass either origin or url, not both."
+  },
+  {
+    "name": "get_core_web_vitals",
+    "arguments": {},
+    "text": "Error: No origin or url given. Pass origin (e.g. 'https://example.com') or url, or set GOOGLE_SEARCH_CONSOLE_SITE_URL to a URL-prefix property."
+  },
+  {
+    "name": "get_core_web_vitals",
+    "arguments": {
+      "history_periods": 41,
+      "form_factor": "x",
+      "metrics": [
+        1
+      ],
+      "include_history": "y"
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_core_web_vitals: Invalid option: expected one of \"PHONE\"|\"DESKTOP\"|\"TABLET\"|\"ALL_FORM_FACTORS\" at form_factor\nInvalid input: expected string, received number at metrics[0]\nInvalid input: expected boolean, received string at include_history\nToo big: expected number to be <=40 at history_periods"
+  },
+  {
+    "name": "run_pagespeed",
+    "arguments": {
+      "categories": [
+        "x"
+      ],
+      "strategy": "x"
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool run_pagespeed: Invalid input: expected string, received undefined at url\nInvalid option: expected one of \"MOBILE\"|\"DESKTOP\" at strategy\nInvalid option: expected one of \"PERFORMANCE\"|\"ACCESSIBILITY\"|\"BEST_PRACTICES\"|\"SEO\"|\"AGENTIC_BROWSING\" at categories[0]"
+  },
+  {
+    "name": "nope",
+    "arguments": {},
+    "text": "MCP error -32602: Tool nope not found"
+  },
+  {
+    "name": "list_sites",
+    "arguments": null,
+    "text": "Error: Service account key JSON is missing client_email or private_key"
+  }
+]

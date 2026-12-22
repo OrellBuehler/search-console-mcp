@@ -2,7 +2,6 @@
 
 [![npm](https://img.shields.io/npm/v/@orellbuehler/search-console-mcp.svg)](https://www.npmjs.com/package/@orellbuehler/search-console-mcp)
 [![CI](https://github.com/OrellBuehler/search-console-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrellBuehler/search-console-mcp/actions/workflows/ci.yml)
-[![node](https://img.shields.io/node/v/@orellbuehler/search-console-mcp.svg)](https://nodejs.org)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
 MCP server for **Google Search Console** that exposes the official
@@ -24,6 +23,18 @@ and managing the sitemaps and properties of an account. With a Google API key it
 
 ## Install
 
+The server is a single native binary; every option below installs the same one. It verifies TLS
+against the system's CA certificates, so a minimal container image on Linux may need the
+`ca-certificates` package, and it honours `HTTPS_PROXY` and `NO_PROXY`.
+
+### npx
+
+The package is published as
+[`@orellbuehler/search-console-mcp`](https://www.npmjs.com/package/@orellbuehler/search-console-mcp)
+and runs directly with `npx`, no clone or build needed. It needs Node.js 18 or newer and bundles
+the prebuilt binaries for Linux (x64, arm64), macOS (x64, arm64) and Windows (x64) behind a small
+launcher.
+
 ```bash
 claude mcp add search-console \
   -e GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/path/to/service-account.json \
@@ -33,6 +44,46 @@ claude mcp add search-console \
 
 The `-e` flags must come **before** the `--` separator; anything after `--` is passed to the server
 process instead of being read as configuration.
+
+### Prebuilt binary
+
+Download the file for your system from the
+[latest GitHub Release](https://github.com/OrellBuehler/search-console-mcp/releases/latest):
+
+| System                         | File                               |
+| ------------------------------ | ---------------------------------- |
+| Linux x64 (static, any distro) | `search-console-mcp-linux-x64`     |
+| Linux arm64 (static)           | `search-console-mcp-linux-arm64`   |
+| macOS, Intel                   | `search-console-mcp-darwin-x64`    |
+| macOS, Apple silicon           | `search-console-mcp-darwin-arm64`  |
+| Windows x64                    | `search-console-mcp-win32-x64.exe` |
+
+Check it against `SHA256SUMS` from the same release, and make it executable (not needed on
+Windows):
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS                           # Linux
+grep search-console-mcp-darwin-arm64 SHA256SUMS | shasum -a 256 --check  # macOS
+chmod +x search-console-mcp-linux-x64
+```
+
+On macOS a browser download may carry a quarantine flag; remove it with
+`xattr -d com.apple.quarantine search-console-mcp-darwin-arm64`. Register the path of the binary
+instead of `npx`:
+
+```bash
+claude mcp add search-console \
+  -e GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/path/to/service-account.json \
+  -- /path/to/search-console-mcp-linux-x64
+```
+
+### From source
+
+Needs Rust 1.89 or newer:
+
+```bash
+cargo install --git https://github.com/OrellBuehler/search-console-mcp --locked
+```
 
 ## Getting a service account key
 
@@ -171,31 +222,34 @@ the exact strings.
 ## Development
 
 ```bash
-npm install
-npm run build         # tsc -p tsconfig.build.json -> dist/
-npm test              # vitest run
-npm run lint          # eslint src
-npm run typecheck     # tsc --noEmit
-npm run format        # prettier --write .
-npm run check:api     # check the requests the tools make against the pinned Google discovery document
+cargo build --release                        # target/release/search-console-mcp
+cargo test                                   # unit and integration tests (wiremock, no real Google APIs)
+cargo fmt --check                            # cargo fmt to fix
+cargo clippy --all-targets -- -D warnings
+scripts/check-api.sh                         # tests with request logging, checked against the pinned discovery documents
+node scripts/update-discovery.mjs            # move the pinned discovery documents to the live ones
+scripts/check-npm-package.sh                 # pack the npm package and start it (needs binaries/linux-x64/search-console-mcp)
 ```
 
-Smoke-test the built server against a real property:
+The Node scripts have no dependencies. Smoke-test the built server against a real property:
 
 ```bash
 GOOGLE_SERVICE_ACCOUNT_KEY_PATH=/path/to/service-account.json \
 GOOGLE_SEARCH_CONSOLE_SITE_URL=https://example.com/ \
-npx @modelcontextprotocol/inspector node dist/index.js
+npx @modelcontextprotocol/inspector target/release/search-console-mcp
 ```
 
 ## CI / Releasing
 
-CI runs `format:check`, `lint`, `typecheck`, `check:api`, `test` and `build` on Node 20 and 22.
+CI runs `cargo fmt --check`, `clippy`, `cargo test`, the API contract check, a build of all five
+targets (Linux x64 and arm64 as static musl, macOS x64 and arm64, Windows x64) and
+`scripts/check-npm-package.sh`.
 
 Run Actions > Publish > Run workflow with the version (or `gh workflow run publish.yml -f version=X.Y.Z`).
-It builds, publishes to npm via trusted publishing (OIDC, no tokens), creates the tag and GitHub release, and
-smoke-tests the published package; `dry_run` stops before publishing. The version committed in `package.json`
-is a `0.0.0` placeholder, stamped at build time by `scripts/set-version.sh`.
+It builds the five targets, tests, publishes to npm via trusted publishing (OIDC, no tokens), creates the
+tag and the GitHub release with `search-console-mcp-<platform>[.exe]` and `SHA256SUMS`, and smoke-tests
+the published package; `dry_run` stops before publishing. The version committed in `Cargo.toml` and
+`package.json` is a `0.0.0` placeholder, stamped at build time by `scripts/set-version.sh`.
 
 ## License
 
