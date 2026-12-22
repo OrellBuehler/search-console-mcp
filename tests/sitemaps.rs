@@ -107,3 +107,21 @@ async fn delete_sitemap_issues_a_delete() {
     assert_eq!(body(&r), json!(null));
     assert_eq!(parsed(&out)["deleted"], true);
 }
+
+#[tokio::test]
+async fn refuses_dot_segments_that_would_move_the_request_to_the_property() {
+    let e = env().await;
+    for args in [
+        json!({"feedpath": ".."}),
+        json!({"feedpath": "."}),
+        json!({"feedpath": SITEMAP, "site_url": ".."}),
+    ] {
+        let out = e.call("delete_sitemap", args).await;
+        assert!(out.is_error);
+        assert_eq!(
+            out.text,
+            "Error: '.' and '..' are not valid site or sitemap URLs"
+        );
+    }
+    assert!(e.requests().await.is_empty());
+}

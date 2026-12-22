@@ -74,6 +74,12 @@ impl GscClient {
     }
 
     pub fn url(&self, path: &str, params: &[(&str, Option<&str>)]) -> Result<String> {
+        let route = path.split('?').next().unwrap_or(path);
+        if route.split('/').any(|s| s == "." || s == "..") {
+            return Err(Error::new(
+                "'.' and '..' are not valid site or sitemap URLs",
+            ));
+        }
         let full = if path.starts_with("http") {
             path.to_string()
         } else {
