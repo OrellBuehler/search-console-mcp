@@ -9,7 +9,8 @@ description = "Model Context Protocol server for Google Search Console"
 [dependencies]
 rmcp = { version = "3.13", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "fs", "sync", "time"] }
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ring = "0.17"

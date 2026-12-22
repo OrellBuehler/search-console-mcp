@@ -1,4 +1,7 @@
+use serde::Deserialize;
 use serde_json::{Map, Value};
+
+const MAX_DEPTH: usize = 512;
 
 pub fn number_to_string(n: f64) -> String {
     if n.is_nan() {
@@ -130,8 +133,34 @@ pub fn order_keys(value: Value) -> Value {
     }
 }
 
+fn nested_deeper_than(text: &str, limit: usize) -> bool {
+    let (mut depth, mut quoted, mut escaped) = (0usize, false, false);
+    for b in text.bytes() {
+        if quoted {
+            quoted = escaped || b != b'"';
+            escaped = !escaped && b == b'\\';
+            continue;
+        }
+        match b {
+            b'"' => quoted = true,
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth > limit {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn parse(text: &str) -> Result<Value, String> {
-    match serde_json::from_str::<Value>(text) {
+    if nested_deeper_than(text, MAX_DEPTH) {
+        return Err(format!("JSON is nested more than {MAX_DEPTH} levels deep"));
+    }
+    let mut de = serde_json::Deserializer::from_str(text);
+    de.disable_recursion_limit();
+    match Value::deserialize(&mut de).and_then(|v| de.end().map(|()| v)) {
         Ok(v) => Ok(order_keys(v)),
         Err(e) => Err(crate::v8json::message(text, &e)),
     }
@@ -247,6 +276,16 @@ mod tests {
             r#"{"2":2,"10":1,"b":1,"a":[100,"x\n"],"big":12345678901234567000}"#
         );
         assert_eq!(stringify(&json!("q\"\u{1}")), r#""q\"\u0001""#);
+    }
+
+    #[test]
+    fn limits_nesting_outside_strings_only() {
+        assert!(!nested_deeper_than(r#"[["[[[\"[[[", "\\"], {}]"#, 2));
+        assert!(nested_deeper_than(r#"["\\", [[]]]"#, 2));
+        assert_eq!(
+            parse("[1e400]").unwrap_err(),
+            "number out of range at line 1 column 6"
+        );
     }
 
     #[test]

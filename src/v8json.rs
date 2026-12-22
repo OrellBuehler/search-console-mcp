@@ -15,14 +15,14 @@ enum Tok {
     Other,
 }
 
-pub fn message(text: &str, _error: &serde_json::Error) -> String {
+pub fn message(text: &str, error: &serde_json::Error) -> String {
     let mut p = Parser {
         units: text.encode_utf16().collect(),
         pos: 0,
     };
     match p.document() {
         Err(m) => m,
-        Ok(()) => "Unexpected end of JSON input".into(),
+        Ok(()) => error.to_string(),
     }
 }
 

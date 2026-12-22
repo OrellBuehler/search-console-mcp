@@ -162,6 +162,17 @@ async fn reports_json_errors_like_v8() {
 }
 
 #[tokio::test]
+async fn parses_responses_nested_deeper_than_128_levels() {
+    let nested = |n: usize| format!("{}1{}", r#"{"a":"#.repeat(n), "}".repeat(n));
+    let (_server, client) = setup(vec![raw(200, &nested(512)), raw(200, &nested(513))]).await;
+    assert!(client.get("/sites", &[]).await.is_ok());
+    assert_eq!(
+        client.get("/sites", &[]).await.unwrap_err().to_string(),
+        "SyntaxError: JSON is nested more than 512 levels deep"
+    );
+}
+
+#[tokio::test]
 async fn converts_timeouts_into_a_readable_error() {
     let server = MockServer::start().await;
     Mock::given(any())

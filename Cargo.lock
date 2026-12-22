@@ -1026,6 +1026,7 @@ dependencies = [
  "ring",
  "rmcp",
  "rustls",
+ "serde",
  "serde_json",
  "tokio",
  "url",
