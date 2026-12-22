@@ -147,3 +147,48 @@ fn exits_with_guidance_without_a_service_account_key() {
         "One of GOOGLE_SERVICE_ACCOUNT_KEY / GOOGLE_SERVICE_ACCOUNT_KEY_PATH is required."
     ));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn reports_missing_ca_certificates_instead_of_aborting() {
+    let proxy = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let key = json!({
+        "client_email": "bot@example.iam.gserviceaccount.com",
+        "private_key": include_str!("fixtures/test-key.pem"),
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_search-console-mcp"))
+        .env("GOOGLE_SERVICE_ACCOUNT_KEY", key.to_string())
+        .env("HTTPS_PROXY", format!("http://{proxy}"))
+        .env("SSL_CERT_FILE", "/dev/null")
+        .env("SSL_CERT_DIR", "/dev/null/none")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut send = |v: Value| writeln!(stdin, "{v}").unwrap();
+    send(
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}
+        }}),
+    );
+    lines.next().unwrap().unwrap();
+    send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+    send(
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_sites", "arguments": {}}}),
+    );
+    let call: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(call["result"]["isError"], true);
+    let text = call["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("Error: Could not create the HTTPS client: "),
+        "{text}"
+    );
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}

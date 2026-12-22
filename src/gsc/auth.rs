@@ -83,7 +83,7 @@ impl TokenProvider {
         let deadline = Instant::now() + TOKEN_TIMEOUT;
         let request = self
             .http
-            .client()
+            .client()?
             .post(&self.token_url)
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(body)

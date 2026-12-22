@@ -217,3 +217,19 @@ async fn surfaces_token_exchange_failures() {
         "Error: Google token exchange returned no access_token"
     );
 }
+
+#[tokio::test]
+async fn does_not_resend_the_assertion_to_a_redirect_target() {
+    let elsewhere = MockServer::start().await;
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(307).insert_header("location", elsewhere.uri()))
+        .mount(&server)
+        .await;
+    let p = provider(inline(&key_json()), &server, common::fixed_clock());
+    assert_eq!(
+        p.token().await.unwrap_err().to_string(),
+        "Error: Google token exchange failed: 307 Temporary Redirect: "
+    );
+    assert!(elsewhere.received_requests().await.unwrap().is_empty());
+}

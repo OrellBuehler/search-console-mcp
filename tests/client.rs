@@ -127,6 +127,22 @@ async fn throws_readable_errors_on_non_2xx_responses() {
 }
 
 #[tokio::test]
+async fn does_not_follow_redirects_so_the_api_key_stays_on_the_host() {
+    let elsewhere = MockServer::start().await;
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(307).insert_header("location", elsewhere.uri()))
+        .mount(&server)
+        .await;
+    let client = GscClient::new(&server.uri(), Auth::ApiKey("key".into()));
+    assert_eq!(
+        client.get("/sites", &[]).await.unwrap_err().to_string(),
+        "Error: 307 Temporary Redirect: "
+    );
+    assert!(elsewhere.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn reports_json_errors_like_v8() {
     let (_server, client) = setup(vec![
         raw(200, "not json"),

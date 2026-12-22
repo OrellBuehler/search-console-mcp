@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use crate::gsc::auth::TokenProvider;
 use crate::js;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
-use reqwest::Method;
+use reqwest::{redirect, Method};
 use serde_json::{Map, Value};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -20,13 +20,28 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(30000);
 pub struct Http(OnceLock<reqwest::Client>);
 
 impl Http {
-    pub fn client(&self) -> &reqwest::Client {
-        self.0.get_or_init(|| {
-            #[allow(deprecated)]
-            let _ = rustls::crypto::ring::default_provider().install_default();
-            reqwest::Client::builder().build().expect("http client")
-        })
+    pub fn client(&self) -> Result<&reqwest::Client> {
+        if let Some(client) = self.0.get() {
+            return Ok(client);
+        }
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .redirect(redirect::Policy::none())
+            .build()
+            .map_err(|e| client_error(&e))?;
+        Ok(self.0.get_or_init(|| client))
     }
+}
+
+fn client_error(error: &dyn std::error::Error) -> Error {
+    let mut cause = error;
+    while let Some(source) = cause.source() {
+        cause = source;
+    }
+    Error::new(format!(
+        "Could not create the HTTPS client: {cause}. Install the system's CA certificates or point SSL_CERT_FILE at a CA bundle."
+    ))
 }
 
 #[derive(Clone)]
@@ -117,7 +132,7 @@ impl GscClient {
     ) -> Result<(reqwest::Response, Instant)> {
         let credential = self.credential().await?;
         let deadline = Instant::now() + self.timeout;
-        let mut builder = self.http.client().request(method, url);
+        let mut builder = self.http.client()?.request(method, url);
         builder = match &self.auth {
             Auth::ApiKey(_) => builder.header("X-Goog-Api-Key", credential),
             _ => builder.header(AUTHORIZATION, format!("Bearer {credential}")),
