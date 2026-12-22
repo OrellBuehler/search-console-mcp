@@ -23,7 +23,9 @@ and managing the sitemaps and properties of an account. With a Google API key it
 
 ## Install
 
-The server is a single native binary; every option below installs the same one.
+The server is a single native binary; every option below installs the same one. It verifies TLS
+against the system's CA certificates, so a minimal container image on Linux may need the
+`ca-certificates` package, and it honours `HTTPS_PROXY` and `NO_PROXY`.
 
 ### npx
 

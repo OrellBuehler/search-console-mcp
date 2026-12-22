@@ -100,7 +100,10 @@ over stdio with `rmcp`.
   `Auth` is `ServiceAccount` (bearer from the provider), `Bearer` (fixed token, tests) or `ApiKey`
   (sent as `X-Goog-Api-Key`, never in the URL). `get`/`post`/`put`/`del`; `post` and `put` take an
   optional body (`submit_sitemap` and `add_site` are body-less PUTs) and tolerate empty response
-  bodies. Errors on non-2xx carry `<status> <reason>: <body>`.
+  bodies. Errors on non-2xx carry `<status> <reason>: <body>`. Redirects are not followed, so the
+  API key and the signed assertion never leave the Google host, and `url` refuses `.` and `..` path
+  segments (a sitemap URL of `..` would otherwise address the property). TLS uses the system's CA
+  certificates.
 - **`src/gsc/format.rs`** — `resolve_site` (per-tool `site_url` overriding the default, throwing a
   helpful error if neither is set), `default_date_range` (28 days ending 3 days ago, UTC — Search
   Console data lags ~2–3 days), `counted` (`{count, ...res}`) and `put` (insert when present).
@@ -110,10 +113,11 @@ over stdio with `rmcp`.
   `js::stringify`).
 - **`src/schema.rs`** — a schema DSL that mirrors zod 4: emits the JSON Schema `tools/list` serves,
   validates arguments and reproduces zod's error messages. `tools/list` is byte-for-byte what the
-  TypeScript original served (`tests/fixtures/tools-list.json`, checked by `tests/server.rs`); do
-  not "tidy" descriptions or key order.
+  TypeScript original served, minus its per-tool `execution` field (`tests/fixtures/tools-list.json`,
+  checked by `tests/server.rs`); do not "tidy" descriptions or key order.
 - **`src/js.rs`, `src/v8json.rs`** — JavaScript-compatible number formatting, `JSON.stringify` key
-  order, `trim`, property `length`/object spread semantics and V8 `JSON.parse` error texts. Tool
+  order, `trim`, property `length`/object spread semantics and V8 `JSON.parse` error texts
+  (`js::parse` accepts up to 512 levels of nesting). Tool
   output is text, so these keep it identical to the original; use them instead of `serde_json`
   formatting when producing text a client sees.
 - **`src/tools/*.rs`** — each exports `pub fn register(r: &mut Registry)` (`sitemaps` and `sites`
