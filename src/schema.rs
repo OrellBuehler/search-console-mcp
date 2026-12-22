@@ -466,6 +466,18 @@ impl S {
                     );
                 }
                 let mut ok = true;
+                if *int && f.abs() > MAX_SAFE as f64 {
+                    ok = false;
+                    add(
+                        path,
+                        issues,
+                        if f > 0.0 {
+                            format!("Too big: expected int to be <={MAX_SAFE}")
+                        } else {
+                            format!("Too small: expected int to be >=-{MAX_SAFE}")
+                        },
+                    );
+                }
                 if let Some(m) = min {
                     if f < *m {
                         ok = false;
@@ -743,6 +755,19 @@ mod tests {
             err_of(json!({"b": "abc", "k": {}, "e": 0})),
             "Too small: expected number to be >=1 at e"
         );
+        assert_eq!(
+            err_of(json!({"b": "abc", "k": {}, "d": 1e300})),
+            "Too big: expected int to be <=9007199254740991 at d"
+        );
+        assert_eq!(
+            err_of(json!({"b": "abc", "k": {}, "e": -9007199254740992i64})),
+            "Too small: expected int to be >=-9007199254740991 at e\nToo small: expected number to be >=1 at e"
+        );
+        assert!(shape()
+            .parse(Some(
+                &json!({"b": "abc", "k": {}, "d": 9007199254740991i64})
+            ))
+            .is_ok());
         assert_eq!(
             err_of(json!({"b": "abc", "k": {}, "f": 0})),
             "Too small: expected number to be >0 at f"

@@ -53,6 +53,33 @@
     "text": "Error: No site URL given. Pass site_url (e.g. 'https://example.com/' or 'sc-domain:example.com') or set GOOGLE_SEARCH_CONSOLE_SITE_URL."
   },
   {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "row_limit": 1e+300
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too big: expected int to be <=9007199254740991 at row_limit\nToo big: expected number to be <=25000 at row_limit"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "start_row": 1e+300
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too big: expected int to be <=9007199254740991 at start_row"
+  },
+  {
+    "name": "query_search_analytics",
+    "arguments": {
+      "start_date": "a",
+      "end_date": "b",
+      "start_row": -9007199254740992
+    },
+    "text": "MCP error -32602: Input validation error: Invalid arguments for tool query_search_analytics: Too small: expected int to be >=-9007199254740991 at start_row\nToo small: expected number to be >=0 at start_row"
+  },
+  {
     "name": "top_queries",
     "arguments": {
       "limit": 0,
