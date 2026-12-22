@@ -77,6 +77,8 @@ claude mcp add search-console \
 
 ### From source
 
+Needs Rust 1.89 or newer:
+
 ```bash
 cargo install --git https://github.com/OrellBuehler/search-console-mcp --locked
 ```

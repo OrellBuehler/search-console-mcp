@@ -2,7 +2,7 @@
 name = "search-console-mcp"
 version = "0.0.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT"
 description = "Model Context Protocol server for Google Search Console"
 
